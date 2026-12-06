@@ -17,6 +17,8 @@
     --danger: #dc2626;
     --warning: #d97706;
     --success: #16a34a;
+    --wa: #25D366;
+    --wa-dark: #128C7E;
   }
   * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
   body { margin: 0; padding: 12px; background: var(--bg); color: var(--text); font-size: 14px; }
@@ -49,13 +51,38 @@
   .date-tag.annual { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
   .date-tag.sick { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
 
-  .btn { border: none; border-radius: 8px; padding: 10px 16px; font-size: 0.95rem; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: 0.2s; }
+  .btn { border: none; border-radius: 8px; padding: 10px 16px; font-size: 0.95rem; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: 0.2s; text-decoration: none; }
   .btn-primary { background: var(--primary); color: #fff; width: 100%; }
   .btn-primary:hover { background: var(--primary-light); }
   .btn-accent { background: var(--accent); color: #fff; }
   .btn-danger { background: #fee2e2; color: var(--danger); padding: 5px 9px; font-size: 0.8rem; }
   .btn-edit { background: #fef3c7; color: var(--warning); padding: 5px 9px; font-size: 0.8rem; }
+  .btn-wa-sm { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; padding: 5px 9px; font-size: 0.8rem; }
+  .btn-wa-sm:hover { background: #bbf7d0; }
+  .btn-wa-full { background: var(--wa); color: #fff; width: 100%; font-size: 1rem; padding: 12px; box-shadow: 0 3px 10px rgba(37,211,102,0.3); }
+  .btn-wa-full:hover { background: var(--wa-dark); }
   .btn-outline { background: #fff; border: 1px solid #cbd5e1; color: var(--text); }
+
+  .wa-notify-box {
+    display: none;
+    background: #f0fdf4;
+    border: 2px solid #86efac;
+    border-radius: 12px;
+    padding: 14px;
+    margin-top: 12px;
+    text-align: center;
+  }
+  .wa-notify-title {
+    color: #166534;
+    font-weight: bold;
+    font-size: 1rem;
+    margin-bottom: 6px;
+  }
+  .wa-notify-sub {
+    color: #15803d;
+    font-size: 0.85rem;
+    margin-bottom: 10px;
+  }
 
   .form-box { display: none; background: #f8fafc; border: 2px solid var(--primary-light); border-radius: 12px; padding: 14px; margin-top: 12px; }
   .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 12px; }
@@ -72,7 +99,7 @@
   .type-badge { padding: 2px 7px; border-radius: 4px; font-size: 0.78rem; font-weight: bold; }
   .type-annual { background: #dbeafe; color: #1e40af; }
   .type-sick { background: #fee2e2; color: #991b1b; }
-  .locked-badge { color: var(--muted); font-size: 0.8rem; }
+  .locked-badge { color: var(--muted); font-size: 0.8rem; margin-left: 4px; }
   .audit-txt { font-size: 0.78rem; color: var(--muted); display: block; margin-top: 3px; }
 
   .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 1000; align-items: center; justify-content: center; padding: 16px; }
@@ -126,6 +153,15 @@
 
   <div class="card">
     <button id="toggleFormBtn" class="btn btn-primary" onclick="requestAuth('add')">➕ تسجيل إجازة جديدة</button>
+
+    <div id="waNotifyBox" class="wa-notify-box">
+      <div class="wa-notify-title" id="waNotifyTitle">✅ تم حفظ واعتماد البيانات بنجاح!</div>
+      <div class="wa-notify-sub">اضغط على الزر بالأسفل لإرسال إشعار بالتفاصيل في جروب الواتساب:</div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button id="waShareNowBtn" class="btn btn-wa-full" style="flex:3; min-width:220px;" onclick="shareLastWhatsApp()">📲 إرسال إشعار الإجازة على واتساب</button>
+        <button class="btn btn-outline" style="flex:1; min-width:80px;" onclick="hideWaNotify()">إغلاق</button>
+      </div>
+    </div>
 
     <div id="leaveFormBox" class="form-box">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
@@ -286,6 +322,67 @@ let pendingAction = null;
 let pendingRecordId = null;
 let isUnlocked = false;
 let generatedShifts = [];
+let lastWaMessage = "";
+
+function buildWhatsAppMessage(entries, isEdit = false) {
+  if (!entries || entries.length === 0) return "";
+  const first = entries[0];
+  const header = isEdit
+    ? `✏️ *تحديث إجازة - مكان QAHERA (القاهرة)*`
+    : `📋 *إشعار تسجيل إجازة - مكان QAHERA (القاهرة)*`;
+  const actorLine = isEdit && first.updatedBy
+    ? `✍️ *تم التعديل بواسطة:* م/ ${first.updatedBy}`
+    : `✍️ *تم التسجيل بواسطة:* م/ ${first.createdBy || first.owner}`;
+
+  let lines = [
+    header,
+    `👤 *صاحب الإجازة:* م/ ${first.owner} (${first.leaveType || "سنوي"})`,
+    actorLine,
+    ``
+  ];
+
+  entries.forEach(item => {
+    lines.push(`📅 *${item.dayName || ""} ${formatDateAr(item.date)}*`);
+    lines.push(`⏰ *الشيفت:* ${item.shiftLabel} (${item.hours} ساعة)`);
+    lines.push(`🔄 *الموظف البديل:* م/ ${item.coverBy}`);
+    lines.push(``);
+  });
+
+  const pageUrl = window.location.href.split("?")[0].split("#")[0];
+  lines.push(`🔗 *رابط المتابعة:*`);
+  lines.push(pageUrl);
+  return lines.join("\n");
+}
+
+function openWhatsAppWithText(msg) {
+  if (!msg) return;
+  const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  window.open(url, "_blank");
+}
+
+function showWaNotify(entries, isEdit = false) {
+  lastWaMessage = buildWhatsAppMessage(entries, isEdit);
+  document.getElementById("waNotifyTitle").textContent = isEdit
+    ? "✅ تم حفظ التعديل بنجاح!"
+    : "✅ تم حفظ واعتماد الإجازة بنجاح!";
+  document.getElementById("waNotifyBox").style.display = "block";
+  document.getElementById("waNotifyBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function hideWaNotify() {
+  document.getElementById("waNotifyBox").style.display = "none";
+}
+
+function shareLastWhatsApp() {
+  openWhatsAppWithText(lastWaMessage);
+}
+
+function shareRecordWhatsApp(id) {
+  const rec = records.find(r => r.id === id);
+  if (!rec) return;
+  const msg = buildWhatsAppMessage([rec], Boolean(rec.updatedBy));
+  openWhatsAppWithText(msg);
+}
 
 function init() {
   const empSel = document.getElementById("empSelect");
@@ -462,6 +559,7 @@ function renderAll() {
           <button class="btn btn-edit" onclick="requestAuth('edit', '${r.id}')">✏️ تعديل</button>
           <button class="btn btn-danger" onclick="requestAuth('delete', '${r.id}')">🗑️ حذف</button>
         ` : `<span class="locked-badge">🔒 مؤكدة</span>`}
+        <button class="btn btn-wa-sm" onclick="shareRecordWhatsApp('${r.id}')">📲 واتساب</button>
       </td>
     `;
     recBody.appendChild(tr);
@@ -507,6 +605,7 @@ function executePendingAction() {
 }
 
 function openAddForm() {
+  hideWaNotify();
   document.getElementById("leaveFormBox").style.display = "block";
   document.getElementById("empSelect").value = "";
   document.getElementById("leaveTypeSelect").value = "سنوي";
@@ -667,6 +766,7 @@ function saveLeaves() {
       btn.disabled = false;
       btn.textContent = "💾 حفظ واعتماد الإجازة";
       closeForm();
+      showWaNotify(entries, false);
       loadFromFirebase();
     })
     .catch(() => {
@@ -731,9 +831,11 @@ function closeEditModal() {
 
 function submitEdit() {
   if (!pendingRecordId) return;
+  const rec = records.find(r => r.id === pendingRecordId);
   const newType = document.getElementById("editTypeSelect").value;
   const newCover = document.getElementById("editCoverSelect").value;
   const editedBy = document.getElementById("editBySelect").value;
+  const updatedTime = getNowTimestampStr();
 
   fetch(`${FIREBASE_URL}/leaves/${pendingRecordId}.json`, {
     method: "PATCH",
@@ -742,11 +844,20 @@ function submitEdit() {
       leaveType: newType,
       coverBy: newCover,
       updatedBy: editedBy,
-      updatedTime: getNowTimestampStr()
+      updatedTime: updatedTime
     })
   })
     .then(() => {
       closeEditModal();
+      if (rec) {
+        showWaNotify([{
+          ...rec,
+          leaveType: newType,
+          coverBy: newCover,
+          updatedBy: editedBy,
+          updatedTime: updatedTime
+        }], true);
+      }
       loadFromFirebase();
     })
     .catch(() => alert("حدث خطأ أثناء التعديل."));
